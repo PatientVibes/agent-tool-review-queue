@@ -11,6 +11,7 @@ import json
 import logging
 import re
 import time
+import uuid
 from pathlib import Path
 from typing import Any, Optional
 
@@ -61,7 +62,8 @@ class ReviewQueue:
         """Write item to <root>/pending/<timestamp>_<source_ref>.json. Returns the path."""
         ts = time.time()
         safe_ref = self._safe_filename(source_ref)
-        path = self.pending_dir / f"{int(ts * 1000)}_{safe_ref}.json"
+        unique_suffix = uuid.uuid4().hex[:8]
+        path = self.pending_dir / f"{int(ts * 1000)}_{safe_ref}_{unique_suffix}.json"
         item = ReviewItem(
             timestamp=ts,
             source_ref=source_ref,
@@ -89,8 +91,12 @@ class ReviewQueue:
         """Move <path> from pending/ to reviewed/.
 
         If `corrected` is provided, the stored extraction is updated to
-        the corrected version before the move. The returned ReviewItem
-        reflects the post-move state.
+        the corrected version before the move. Uses atomic rename to
+        prevent inconsistent state on crash.
+
+        Raises:
+            FileExistsError: if a reviewed file with the same name already
+                exists (caller should resolve the conflict explicitly).
         """
         item = self.read_pending(path)
         if corrected is not None:
@@ -102,7 +108,14 @@ class ReviewQueue:
                 context=item.context,
                 extras=item.extras,
             )
+            # Update the source file in place before the rename
+            path.write_text(item.model_dump_json(indent=2), encoding="utf-8")
+
         dest = self.reviewed_dir / path.name
-        dest.write_text(item.model_dump_json(indent=2), encoding="utf-8")
-        path.unlink()
+        if dest.exists():
+            raise FileExistsError(
+                f"Reviewed file already exists at {dest}; "
+                "resolve manually before retrying."
+            )
+        path.rename(dest)
         return item
