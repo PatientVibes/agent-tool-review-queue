@@ -1,0 +1,26 @@
+[project]
+name = "agent-tool-review-queue"
+version = "0.1.0"
+description = "Human-in-loop review queue: route low-confidence agent outputs to a queue dir, surface corrections back to the pipeline."
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Chris Moore" }]
+dependencies = [
+    "pydantic>=2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["review_queue*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
